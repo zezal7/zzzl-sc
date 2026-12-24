@@ -455,6 +455,7 @@ local function refreshMobileButtonVisibility()
     if mobileFlyDownButton and mobileFlyDownButton.Parent then
         mobileFlyDownButton.Visible = showVerticalFly
     end
+    if not showVerticalFly then mobileFlyVertical = 0 end
     if mobileAutoDashButton and mobileAutoDashButton.Parent then
         mobileAutoDashButton.Visible = UIS.TouchEnabled and autoDashButtonVisible
     end
