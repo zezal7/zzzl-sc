@@ -65,6 +65,8 @@ local canDash, isDashing, isHovering = true, false, false
 local character, humanoid, rootPart, dashAttachment
 local activeDashLV, activeHoverLV, activeFlyLV, flyAttachment
 local flyToggleButton, mobileFlyButton, dashButton
+local mobileFlyUpButton, mobileFlyDownButton
+local mobileFlyVertical = 0
 local dashButtonVisible, flyButtonVisible = true, true
 local autoDashButtonVisible = true
 local autoJumpButtonVisible = true
@@ -445,6 +447,13 @@ local function refreshMobileButtonVisibility()
     end
     if mobileFlyButton and mobileFlyButton.Parent then
         mobileFlyButton.Visible = UIS.TouchEnabled and flyButtonVisible
+    end
+    local showVerticalFly = UIS.TouchEnabled and flyButtonVisible and flyEnabled
+    if mobileFlyUpButton and mobileFlyUpButton.Parent then
+        mobileFlyUpButton.Visible = showVerticalFly
+    end
+    if mobileFlyDownButton and mobileFlyDownButton.Parent then
+        mobileFlyDownButton.Visible = showVerticalFly
     end
     if mobileAutoDashButton and mobileAutoDashButton.Parent then
         mobileAutoDashButton.Visible = UIS.TouchEnabled and autoDashButtonVisible
@@ -1271,6 +1280,9 @@ end
 
 stopFly = function()
     flyEnabled = false
+    mobileFlyVertical = 0
+    if mobileFlyUpButton and mobileFlyUpButton.Parent then mobileFlyUpButton.Visible = false end
+    if mobileFlyDownButton and mobileFlyDownButton.Parent then mobileFlyDownButton.Visible = false end
     if activeFlyLV then activeFlyLV:Destroy(); activeFlyLV = nil end
     if flyAttachment then flyAttachment:Destroy(); flyAttachment = nil end
     if humanoid and humanoid.Parent then
@@ -1308,15 +1320,19 @@ local function startFly()
         mobileFlyButton.BackgroundColor3 = COLORS.green
         mobileFlyButton.Text = "FLY ON"
     end
+    if mobileFlyUpButton and mobileFlyUpButton.Parent then mobileFlyUpButton.Visible = UIS.TouchEnabled and flyButtonVisible end
+    if mobileFlyDownButton and mobileFlyDownButton.Parent then mobileFlyDownButton.Visible = UIS.TouchEnabled and flyButtonVisible end
 
     task.spawn(function()
         while flyEnabled and systemEnabled and isAlive() and activeFlyLV == velocity do
             -- MoveDirection already represents camera-relative WASD/thumbstick input.
             -- Space ascends and LeftControl descends while flight is active.
             local move = humanoid.MoveDirection
-            local vertical = 0
-            if UIS:IsKeyDown(Enum.KeyCode.Space) then vertical += 1 end
-            if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then vertical -= 1 end
+            local vertical = mobileFlyVertical
+            if UIS.KeyboardEnabled then
+                if UIS:IsKeyDown(Enum.KeyCode.Space) then vertical = math.max(vertical, 1) end
+                if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then vertical = math.min(vertical, -1) end
+            end
             local cf = math.max(rootPart.AssemblyMass * Workspace.Gravity * FLY_FORCE_MULTIPLIER, 5000)
             velocity.MaxAxesForce = Vector3.new(cf, cf, cf)
             velocity.VectorVelocity = Vector3.new(move.X * FLY_SPEED, vertical * FLY_SPEED, move.Z * FLY_SPEED)
@@ -1485,6 +1501,43 @@ mobileFlyButton.Parent = screenGui
 makeCorner(mobileFlyButton, 40)
 makeStroke(mobileFlyButton, Color3.fromRGB(85, 230, 195), 2)
 addGradient(mobileFlyButton, Color3.fromRGB(40, 200, 170), Color3.fromRGB(10, 80, 105), 90)
+
+-- Hold controls for vertical flight on touch devices.
+local function makeFlyVerticalButton(label, position, direction, color)
+    local button = Instance.new("TextButton")
+    button.Size = UDim2.fromOffset(64, 64)
+    button.Position = position
+    button.BackgroundColor3 = color
+    button.BackgroundTransparency = 0.05
+    button.Text = label
+    button.TextColor3 = Color3.new(1, 1, 1)
+    button.TextSize = 13
+    button.Font = Enum.Font.GothamBold
+    button.Visible = false
+    button.Active = true
+    button.AutoButtonColor = true
+    button.Parent = screenGui
+    makeCorner(button, 32)
+    makeStroke(button, Color3.fromRGB(220, 240, 255), 1.5)
+    connect(button.InputBegan, function(input)
+        if input.UserInputType == Enum.UserInputType.Touch
+            or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            if flyEnabled and systemEnabled then mobileFlyVertical = direction end
+        end
+    end)
+    local function release(input)
+        if input.UserInputType == Enum.UserInputType.Touch
+            or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            if mobileFlyVertical == direction then mobileFlyVertical = 0 end
+        end
+    end
+    connect(button.InputEnded, release)
+    connect(UIS.InputEnded, release)
+    return button
+end
+
+mobileFlyUpButton = makeFlyVerticalButton("UP", UDim2.new(1, -194, 1, -270), 1, Color3.fromRGB(20, 145, 115))
+mobileFlyDownButton = makeFlyVerticalButton("DOWN", UDim2.new(1, -194, 1, -194), -1, Color3.fromRGB(45, 100, 175))
 
 mobileAutoDashButton = Instance.new("TextButton")
 mobileAutoDashButton.Size = UDim2.fromOffset(80, 80)
