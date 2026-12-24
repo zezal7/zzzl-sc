@@ -11,6 +11,8 @@ local Workspace = game:GetService("Workspace")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
+-- `script` may be nil when this source is executed by an external loader.
+local runningScript = script
 
 -- CONFIG
 local DASH_KEY = Enum.KeyCode.Q
@@ -1271,7 +1273,7 @@ stopFly = function()
     flyEnabled = false
     if activeFlyLV then activeFlyLV:Destroy(); activeFlyLV = nil end
     if flyAttachment then flyAttachment:Destroy(); flyAttachment = nil end
-    if humanoid then
+    if humanoid and humanoid.Parent then
         humanoid.PlatformStand = false
         humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
     end
@@ -1309,10 +1311,15 @@ local function startFly()
 
     task.spawn(function()
         while flyEnabled and systemEnabled and isAlive() and activeFlyLV == velocity do
+            -- MoveDirection already represents camera-relative WASD/thumbstick input.
+            -- Space ascends and LeftControl descends while flight is active.
             local move = humanoid.MoveDirection
+            local vertical = 0
+            if UIS:IsKeyDown(Enum.KeyCode.Space) then vertical += 1 end
+            if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then vertical -= 1 end
             local cf = math.max(rootPart.AssemblyMass * Workspace.Gravity * FLY_FORCE_MULTIPLIER, 5000)
             velocity.MaxAxesForce = Vector3.new(cf, cf, cf)
-            velocity.VectorVelocity = Vector3.new(move.X * FLY_SPEED, 0, move.Z * FLY_SPEED)
+            velocity.VectorVelocity = Vector3.new(move.X * FLY_SPEED, vertical * FLY_SPEED, move.Z * FLY_SPEED)
             RunService.Heartbeat:Wait()
         end
         if activeFlyLV == velocity then stopFly() end
@@ -1622,7 +1629,11 @@ local function closeDashScript()
         if c.Connected then c:Disconnect() end
     end
     table.clear(connections)
-    screenGui:Destroy(); script:Destroy()
+    if screenGui and screenGui.Parent then screenGui:Destroy() end
+    -- A loader/executor may not provide a `script` Instance; never index nil here.
+    if runningScript and runningScript.Parent then
+        pcall(function() runningScript:Destroy() end)
+    end
 end
 
 connect(exitButton.MouseButton1Click, closeDashScript)
